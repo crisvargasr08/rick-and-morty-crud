@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rick and Morty CRUD</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <h1>Personajes</h1>
+        
+        <form id="character-form">
+            <input type="text" id="name" placeholder="Nombre" required>
+            <select id="status">
+                <option value="Alive">Alive</option>
+                <option value="Dead">Dead</option>
+                <option value="unknown">Unknown</option>
+            </select>
+            <input type="url" id="image" placeholder="URL de la imagen (opcional)">
+            <button type="submit" id="submit-btn">Guardar</button>
+        </form>
+
+        <div id="characters" class="grid"></div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
