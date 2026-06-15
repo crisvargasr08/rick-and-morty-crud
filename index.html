@@ -4,26 +4,119 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Rick and Morty CRUD</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.5/font/bootstrap-icons.css">
+    <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Roboto:wght@400;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <div class="container">
-        <h1>Personajes</h1>
-        
-        <form id="character-form">
-            <input type="text" id="name" placeholder="Nombre" required>
-            <select id="status">
-                <option value="Alive">Alive</option>
-                <option value="Dead">Dead</option>
-                <option value="unknown">Unknown</option>
-            </select>
-            <input type="url" id="image" placeholder="URL de la imagen (opcional)">
-            <button type="submit" id="submit-btn">Guardar</button>
-        </form>
 
-        <div id="characters" class="grid"></div>
+    <div id="app" class="container my-4">
+        
+        <div v-if="alertMessage" class="alert alert-success position-fixed top-0 start-50 translate-middle-x mt-3 shadow" style="z-index: 2000;">
+            {{ alertMessage }}
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <h1 class="m-0 rm-title fs-1">Rick and Morty</h1>
+            
+            <div class="d-flex gap-2">
+                <button class="btn btn-outline-light d-md-none" @click="toggleSearch">
+                    <i class="bi bi-search"></i>
+                </button>
+                <button class="btn btn-portal rounded-circle shadow" @click="openAddModal" title="Agregar Personaje">
+                    <span class="fw-bold fs-5">+</span>
+                </button>
+            </div>
+        </div>
+
+        <div class="card card-rm p-3 shadow-sm mb-4" :class="{ 'd-none d-md-block': !showSearchMobile }">
+            <div class="row g-2">
+                <div class="col-md-8">
+                    <input type="text" class="form-control" v-model="searchQuery" placeholder="Buscar personaje...">
+                </div>
+                <div class="col-md-4">
+                    <select class="form-select" v-model="statusFilter">
+                        <option value="">Cualquier estado</option>
+                        <option value="Alive">Vivo</option>
+                        <option value="Dead">Muerto</option>
+                        <option value="unknown">Desconocido</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-md-4 row-cols-lg-5 g-4 mb-4">
+            <div class="col" v-for="char in paginatedCharacters" :key="char.id">
+                <character-card 
+                    :character="char" 
+                    @edit="openEditModal" 
+                    @delete="deleteCharacter">
+                </character-card>
+            </div>
+        </div>
+
+        <div v-if="filteredCharacters.length === 0" class="alert alert-dark text-center" style="background-color: #3C3E44; color: white; border: none;">
+            No hay personajes en esta dimensión con esos datos.
+        </div>
+
+        <nav v-if="totalPages > 1" class="d-flex justify-content-center mt-4">
+            <ul class="pagination pagination-sm shadow-sm">
+                <li class="page-item" :class="{ disabled: currentPage === 1 }">
+                    <button class="page-link bg-dark text-white border-secondary" @click="currentPage--">Anterior</button>
+                </li>
+                <li class="page-item" v-for="page in totalPages" :key="page" :class="{ active: currentPage === page }">
+                    <button class="page-link border-secondary" 
+                            :class="currentPage === page ? 'bg-success text-white' : 'bg-dark text-white'" 
+                            @click="currentPage = page">{{ page }}</button>
+                </li>
+                <li class="page-item" :class="{ disabled: currentPage === totalPages }">
+                    <button class="page-link bg-dark text-white border-secondary" @click="currentPage++">Siguiente</button>
+                </li>
+            </ul>
+        </nav>
+
+        <div v-if="showModal">
+            <div class="modal-backdrop show" style="background-color: rgba(0,0,0,0.8);"></div>
+            <div class="modal d-block" tabindex="-1">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content bg-dark-rm shadow-lg border-0">
+                        <div class="modal-header border-secondary">
+                            <h5 class="modal-title rm-title fs-3">{{ isEditing ? 'Editar Personaje' : 'Crear Personaje' }}</h5>
+                            <button type="button" class="btn-close btn-close-white" @click="showModal = false"></button>
+                        </div>
+                        <div class="modal-body p-4">
+                            <form @submit.prevent="saveCharacter">
+                                <div class="mb-3">
+                                    <label class="form-label text-white-50">Nombre</label>
+                                    <input type="text" class="form-control" v-model="formData.name" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-white-50">Estado</label>
+                                    <select class="form-select" v-model="formData.status">
+                                        <option value="Alive">Vivo</option>
+                                        <option value="Dead">Muerto</option>
+                                        <option value="unknown">Desconocido</option>
+                                    </select>
+                                </div>
+                                <div class="mb-4">
+                                    <label class="form-label text-white-50">URL de Imagen (Opcional)</label>
+                                    <input type="url" class="form-control" v-model="formData.image" placeholder="https://...">
+                                </div>
+                                <div class="d-flex justify-content-end gap-2">
+                                    <button type="button" class="btn btn-outline-light" @click="showModal = false">Cancelar</button>
+                                    <button type="submit" class="btn btn-portal px-4">Guardar</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
     </div>
 
+    <script src="https://cdn.jsdelivr.net/npm/vue@2.6.14/dist/vue.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
     <script src="app.js"></script>
 </body>

@@ -1,115 +1,147 @@
-const apiUrl = 'https://rickandmortyapi.com/api/character';
-const charactersContainer = document.getElementById('characters');
-const form = document.getElementById('character-form');
-
-// Variable para saber si estamos editando o creando uno nuevo
-let editingId = null; 
-
-// Arranca la app: busca datos en LocalStorage o consume el API si está vacío
-async function init() {
-    let characters = JSON.parse(localStorage.getItem('characters'));
-    
-    if (!characters || characters.length === 0) {
-        try {
-            // Traemos solo 10 personajes para la prueba inicial
-            const response = await axios.get(apiUrl);
-            characters = response.data.results.slice(0, 10).map(c => ({
-                id: c.id,
-                name: c.name,
-                status: c.status,
-                image: c.image
-            }));
-            localStorage.setItem('characters', JSON.stringify(characters));
-        } catch (error) {
-            console.error("Error al cargar el API:", error);
+// Componente de Tarjeta temática
+Vue.component('character-card', {
+    props: ['character'],
+    template: `
+        <div class="card card-rm h-100 shadow-sm">
+            <img :src="character.image || 'https://via.placeholder.com/300x300/24282F/FFFFFF?text=Sin+Foto'" 
+                 class="card-img-top" 
+                 alt="avatar" 
+                 style="height: 220px; object-fit: cover;">
+            <div class="card-body d-flex flex-column p-3">
+                <h5 class="card-title fw-bold text-truncate mb-1" :title="character.name">{{ character.name }}</h5>
+                
+                <div class="mb-3 text-white-50 small">
+                    <span class="status-dot" :class="dotColor"></span>
+                    {{ character.status }}
+                </div>
+                
+                <div class="mt-auto d-flex justify-content-center gap-2">
+                    <button class="btn btn-outline-light btn-sm flex-fill" @click="$emit('edit', character)">Editar</button>
+                    <button class="btn btn-outline-danger btn-sm flex-fill" @click="$emit('delete', character.id)">Borrar</button>
+                </div>
+            </div>
+        </div>
+    `,
+    computed: {
+        dotColor() {
+            if (this.character.status === 'Alive') return 'status-alive';
+            if (this.character.status === 'Dead') return 'status-dead';
+            return 'status-unknown';
         }
     }
-    renderCharacters();
-}
-
-// Lee los datos guardados en el navegador
-function getCharacters() {
-    return JSON.parse(localStorage.getItem('characters')) || [];
-}
-
-// Guarda los datos en el navegador
-function saveCharacters(characters) {
-    localStorage.setItem('characters', JSON.stringify(characters));
-}
-
-// Dibuja las tarjetas en el HTML
-function renderCharacters() {
-    const characters = getCharacters();
-    charactersContainer.innerHTML = ''; // Limpiamos antes de pintar
-    
-    characters.forEach(char => {
-        const card = document.createElement('div');
-        card.className = 'card';
-        card.innerHTML = `
-            <img src="${char.image || 'https://via.placeholder.com/150'}" alt="${char.name}">
-            <h3>${char.name}</h3>
-            <p>Estado: ${char.status}</p>
-            <button class="btn-edit" onclick="editCharacter(${char.id})">Editar</button>
-            <button class="btn-delete" onclick="deleteCharacter(${char.id})">Eliminar</button>
-        `;
-        charactersContainer.appendChild(card);
-    });
-}
-
-// Maneja el clic de "Guardar" o "Actualizar" en el formulario
-form.addEventListener('submit', (e) => {
-    e.preventDefault(); // Evita que la página se recargue
-    
-    const name = document.getElementById('name').value;
-    const status = document.getElementById('status').value;
-    const image = document.getElementById('image').value;
-    let characters = getCharacters();
-
-    if (editingId) {
-        // Si hay un ID, actualiza el personaje existente
-        characters = characters.map(c => 
-            c.id === editingId ? { ...c, name, status, image } : c
-        );
-        editingId = null;
-        document.getElementById('submit-btn').textContent = 'Guardar';
-    } else {
-        // Si no hay ID, crea un personaje nuevo
-        const newChar = {
-            id: Date.now(), // Usamos la fecha como ID único rápido
-            name,
-            status,
-            image: image || 'https://via.placeholder.com/150'
-        };
-        characters.push(newChar);
-    }
-
-    saveCharacters(characters);
-    form.reset(); // Limpia los inputs
-    renderCharacters(); // Vuelve a pintar la lista
 });
 
-// Borra un personaje filtrando su ID
-function deleteCharacter(id) {
-    let characters = getCharacters();
-    characters = characters.filter(c => c.id !== id);
-    saveCharacters(characters);
-    renderCharacters();
-}
+new Vue({
+    el: '#app',
+    data: {
+        characters: [],
+        searchQuery: '',
+        statusFilter: '',
+        alertMessage: '',
+        showSearchMobile: false, 
+        currentPage: 1,
+        itemsPerPage: 10,
+        showModal: false,
+        isEditing: false,
+        formData: { id: null, name: '', status: 'Alive', image: '' }
+    },
+    computed: {
+        filteredCharacters() {
+            return this.characters.filter(char => {
+                const textMatch = char.name.toLowerCase().includes(this.searchQuery.toLowerCase());
+                const statusMatch = this.statusFilter === '' || char.status === this.statusFilter;
+                return textMatch && statusMatch;
+            });
+        },
+        totalPages() {
+            return Math.ceil(this.filteredCharacters.length / this.itemsPerPage) || 1;
+        },
+        paginatedCharacters() {
+            const start = (this.currentPage - 1) * this.itemsPerPage;
+            const end = start + this.itemsPerPage;
+            return this.filteredCharacters.slice(start, end);
+        }
+    },
+    watch: {
+        searchQuery() { this.currentPage = 1; },
+        statusFilter() { this.currentPage = 1; }
+    },
+    methods: {
+        toggleSearch() {
+            this.showSearchMobile = !this.showSearchMobile;
+        },
+        triggerAlert(message) {
+            this.alertMessage = message;
+            setTimeout(() => { this.alertMessage = ''; }, 3000);
+        },
+        async fetchInitialData() {
+            let localData = JSON.parse(localStorage.getItem('rm_crud_vue'));
+            if (!localData || localData.length === 0) {
+                try {
+                    const res1 = await axios.get('https://rickandmortyapi.com/api/character');
+                    const res2 = await axios.get('https://rickandmortyapi.com/api/character?page=2');
+                    
+                    const combined = [...res1.data.results, ...res2.data.results];
+                    
+                    this.characters = combined.map(c => ({
+                        id: c.id,
+                        name: c.name,
+                        status: c.status,
+                        image: c.image
+                    }));
+                    this.saveCharactersToStorage();
+                } catch (err) {
+                    console.error("Error conectando con la dimensión del API:", err);
+                }
+            } else {
+                this.characters = localData;
+            }
+        },
+        saveCharactersToStorage() {
+            localStorage.setItem('rm_crud_vue', JSON.stringify(this.characters));
+        },
+        openAddModal() {
+            this.isEditing = false;
+            this.formData = { id: null, name: '', status: 'Alive', image: '' };
+            this.showModal = true;
+        },
+        openEditModal(character) {
+            this.isEditing = true;
+            this.formData = { ...character };
+            this.showModal = true;
+        },
+        saveCharacter() {
+            if (!this.formData.name.trim()) return;
 
-// Llena el formulario con los datos del personaje a editar
-function editCharacter(id) {
-    const characters = getCharacters();
-    const char = characters.find(c => c.id === id);
-    
-    if (char) {
-        document.getElementById('name').value = char.name;
-        document.getElementById('status').value = char.status;
-        document.getElementById('image').value = char.image;
-        
-        editingId = char.id;
-        document.getElementById('submit-btn').textContent = 'Actualizar';
+            if (this.isEditing) {
+                this.characters = this.characters.map(c => 
+                    c.id === this.formData.id ? { ...this.formData } : c
+                );
+                this.triggerAlert('¡Personaje actualizado en la base de datos!');
+            } else {
+                const newChar = {
+                    ...this.formData,
+                    id: Date.now(),
+                    image: this.formData.image || 'https://via.placeholder.com/300x300/24282F/97ce4c?text=Nuevo'
+                };
+                this.characters.unshift(newChar); 
+                this.currentPage = 1;
+                this.triggerAlert('¡Nuevo personaje descubierto y agregado!');
+            }
+
+            this.saveCharactersToStorage();
+            this.showModal = false;
+        },
+        deleteCharacter(id) {
+            this.characters = this.characters.filter(c => c.id !== id);
+            this.saveCharactersToStorage();
+            
+            if (this.currentPage > this.totalPages) {
+                this.currentPage = this.totalPages;
+            }
+        }
+    },
+    created() {
+        this.fetchInitialData();
     }
-}
-
-// Ejecutamos la función de arranque
-init();
+});
